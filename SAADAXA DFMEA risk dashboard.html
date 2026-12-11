@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAADAXA DFMEA risk dashboard</title>
+<meta name="claude:search" content="An interactive design FMEA dashboard for the SAADAXA autonomous disaster-response drone. It ranks 21 provisional failure modes by risk priority number in a Pareto chart, places them on a severity by occurrence risk matrix, traces four causal chains, and lists every failure mode in a filterable table with its root cause, effect and proposed control. Styled like a newspaper graphics page with claret, amber and teal risk bands.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineering risk review, newspaper graphics desk — finding first, calm and exact.
+   IDEA: a printed reliability wall-chart: Pareto, risk matrix, causal chain, worksheet.
+   PICTURE: the RPN Pareto and the S×O matrix side by side as the first screen.
+   COLOUR and TYPE: pale pink ground, ink, claret = high, amber = medium, teal = low/controls; Libre Franklin.
+   LAYOUT: headline + key figures, two big figures, chains, worksheet, plan. */
+:root{color-scheme:light dark;--bg:light-dark(#ffe9e3,#1c1512);--card:light-dark(#fff6f3,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5e5450,#b9aaa3);--rule:light-dark(#e8c9c0,#3d2f29);--hi:light-dark(#990f3d,#e0507e);--md:light-dark(#b8641c,#e39a52);--lo:light-dark(#0d7680,#4fb7c0);--hiF:light-dark(#f5cdd8,#4a1a2a);--mdF:light-dark(#f6dcc2,#46301b);--loF:light-dark(#cde8ea,#173a3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:800;margin:0 0 12px;text-wrap:balance;max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.1;font-weight:800;margin:0 0 6px;text-wrap:balance}
+p{margin:0 0 10px;max-width:70ch}.mute{color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:8px}.kicker{font-size:14px;color:var(--mute);margin-bottom:10px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);margin-top:20px}
+.kpi{padding:12px 14px 12px 0}.kpi+.kpi{padding-left:14px;border-left:1px solid var(--rule)}
+.kpi b{display:block;font-size:clamp(28px,3.6vw,40px);font-weight:800;line-height:1}.kpi span{font-size:14px;color:var(--mute)}
+.kpi.h b{color:var(--hi)}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3){border-left:0;padding-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--rule)}}
+.nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:16px;font-size:14px}.nav a{color:var(--lo);font-weight:600;text-decoration:none}.nav a:hover{text-decoration:underline}
+</style>
+<header class="band top"><div class="wrap">
+  <div class="kicker">SAADAXA · Preliminary design FMEA · 11 Dec 2026 · application 202641122095 A</div>
+  <h1>A missed survivor, pose drift and wrong geolocation carry the most risk</h1>
+  <p>The 21 failure modes are scored on severity, occurrence and detection difficulty (1–10 each), and RPN = S × O × D. All scores are provisional engineering judgements, not measured failure rates. A severity of 10 always gets a safety review, whatever its RPN.</p>
+  <div class="kpis" id="kpis"></div>
+  <nav class="nav"><a href="#pareto">Pareto</a><a href="#matrix">Risk matrix</a><a href="#chains">Causal chains</a><a href="#systems">By subsystem</a><a href="#sheet">Worksheet</a><a href="#plan">Action plan</a></nav>
+</div></header>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:18px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.mx{display:grid;grid-template-columns:34px repeat(5,minmax(0,1fr));gap:3px;font-size:13px}
+.mx .ax{display:flex;align-items:center;justify-content:center;color:var(--mute);font-weight:600}
+.cell{min-height:64px;border-radius:4px;padding:4px;display:flex;flex-wrap:wrap;gap:3px;align-content:flex-start}
+.chip{font:600 12px/1 "Libre Franklin",sans-serif;padding:5px 6px;border-radius:3px;color:#fff;border:0;cursor:pointer;min-height:24px}
+.chip:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.axl{font-size:13px;color:var(--mute);text-align:center;margin-top:6px}
+.tip{min-height:66px;margin-top:12px;font-size:14px;border-top:1px solid var(--rule);padding-top:10px}
+</style>
+<section class="band" style="padding-top:12px"><div class="wrap two">
+  <div class="panel" id="pareto">
+    <h2>Eight modes make up half of all risk</h2>
+    <p class="mute">Failure modes ranked by RPN. The line shows the cumulative share of total RPN. Click a bar for details.</p>
+    <div class="legend"><span><i style="background:var(--hi)"></i>High, RPN ≥ 300</span><span><i style="background:var(--md)"></i>Medium, 150–299</span><span><i style="background:var(--lo)"></i>Low, below 150</span><span>— cumulative %</span></div>
+    <div class="fig" style="min-height:360px"><svg id="par" role="img" aria-label="Pareto chart of RPN by failure mode"></svg></div>
+    <div class="tip" id="tipP">Select a bar to see its cause, effect and control.</div>
+  </div>
+  <div class="panel" id="matrix">
+    <h2>12 of 21 modes are severity 10</h2>
+    <p class="mute">Each chip sits at its severity and occurrence. Its colour shows the RPN band, and the number shows detection difficulty.</p>
+    <div class="mx" id="mx"></div>
+    <div class="axl">Severity →</div>
+    <div class="tip" id="tipM">Select a chip.</div>
+  </div>
+</div></section>
+
+<style>
+.chains{display:grid;gap:12px}
+.chain{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) minmax(0,.8fr);align-items:stretch;gap:0}
+.node{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;font-size:15px}
+.node small{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+.node.c{border-left:4px solid var(--md)}.node.f{border-left:4px solid var(--hi)}.node.e{background:var(--hiF);border-color:transparent}
+.arr{display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:20px}
+.ids{display:flex;flex-wrap:wrap;gap:4px;align-content:center;padding-left:12px}
+@media(max-width:760px){.chain{grid-template-columns:minmax(0,1fr)}.arr{transform:rotate(90deg);height:24px}.ids{padding:8px 0 0}}
+</style>
+<section class="band" id="chains" style="background:var(--card);border-block:1px solid var(--rule)"><div class="wrap">
+  <h2>Four ways the chain from sensor to rescuer breaks</h2>
+  <p class="mute">Each chain runs from an initiating cause, through a local failure, to a mission consequence, with the failure modes that belong to it. The sum shows the combined RPN of those modes.</p>
+  <div class="chains" id="ch"></div>
+</div></section>
+
+<style>
+.sys{display:grid;gap:10px;margin-top:14px}
+.srow{display:grid;grid-template-columns:150px minmax(0,1fr) 70px;gap:12px;align-items:center;font-size:15px}
+.bar{height:26px;display:flex;border-radius:3px;overflow:hidden;background:var(--rule)}
+.bar span{height:100%}.srow b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.srow{grid-template-columns:96px minmax(0,1fr) 52px;font-size:13px}}
+</style>
+<section class="band" id="systems"><div class="wrap">
+  <h2>Navigation holds the most total risk</h2>
+  <p class="mute">Total RPN for each subsystem, split by risk band. The count shows how many modes it has.</p>
+  <div class="sys" id="sys"></div>
+</div></section>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.fb{font:500 14px "Libre Franklin",sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer}
+.fb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fb:focus-visible,input:focus-visible{outline:2px solid var(--lo);outline-offset:2px}
+input[type=search]{font:16px "Libre Franklin",sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--rule);background:var(--card);color:var(--ink);flex:1 1 200px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 8px 8px 0;cursor:pointer;white-space:nowrap}
+td{border-bottom:1px solid var(--rule);padding:10px 8px 10px 0;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rp{display:inline-block;min-width:44px;text-align:center;padding:3px 6px;border-radius:3px;color:#fff;font-weight:700}
+tr.sel td{background:var(--hiF)}
+.s10{font-weight:700;color:var(--hi)}
+</style>
+<section class="band" id="sheet" style="background:var(--card);border-block:1px solid var(--rule)"><div class="wrap">
+  <h2>The full worksheet</h2>
+  <p class="mute">Filter by subsystem or band, search any text, or click a header to sort. A severity of 10 is shown in claret.</p>
+  <div class="filters" id="flt"></div>
+  <div class="scroll"><table class="stack" id="tb"><thead><tr><th data-k="id">ID</th><th data-k="mode">Failure mode</th><th data-k="cause">Root cause</th><th data-k="eff">Mission effect</th><th data-k="S">S</th><th data-k="O">O</th><th data-k="D">D</th><th data-k="rpn">RPN</th><th data-k="ctl">Proposed control</th></tr></thead><tbody></tbody></table></div>
+  <p class="mute" id="cnt" style="margin-top:10px"></p>
+</div></section>
+
+<style>
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:14px}
+.pc{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:16px}
+.pc .pr{font-weight:800;font-size:13px;padding:3px 8px;border-radius:3px;color:#fff;display:inline-block}
+.pc h3{font-size:18px;margin:8px 0 6px}.pc p{font-size:14px}.pc .ids{padding:0;margin-top:8px}
+.note{border-left:4px solid var(--hi);padding:10px 14px;background:var(--hiF);border-radius:0 6px 6px 0;margin-top:22px;font-size:15px}
+</style>
+<section class="band" id="plan"><div class="wrap">
+  <h2>What to verify first</h2>
+  <p class="mute">The corrective action and validation plan. The owners are proposed, and every acceptance threshold still needs approval.</p>
+  <div class="plan" id="pl"></div>
+  <div class="note"><b>Safety override.</b> Check every severity-10 mode before any flight or payload operation, including the lower-ranked propulsion, command-security and power failures. RPN alone cannot show that a risk is acceptable. No residual score is given until a control is shown to work.</div>
+  <p class="mute" style="margin-top:18px">Source: “SAADAXA Root Cause Analysis &amp; Design FMEA”, preliminary, 11 Dec 2026. All S/O/D scores and controls are as stated in that document. Bands: high RPN ≥ 300, medium 150–299, low below 150.</p>
+</div></section>
+
+<script>
+{
+const F=[
+["N1","Navigation","GNSS degradation not detected","Threshold or integrity check misses multipath / stale fixes","Wrong navigation mode; unsafe position",10,5,7,"Inject degraded fixes; use quality, age and innovation checks; verify switch time."],
+["N2","Navigation","Invalid origin anchor","Last accepted fix already biased or stale","Persistent global coordinate offset",9,5,8,"Validate fix age and covariance; compare against surveyed reference."],
+["N3","Navigation","VIO tracking loss","Smoke, darkness, low texture or motion blur","Pose unavailable; navigation interrupted",10,7,5,"Monitor tracking quality; controlled abort/landing policy; test obscuration."],
+["N4","Navigation","Accumulated pose drift","Weak features, IMU bias or insufficient correction","Survivor location error grows over time",9,7,7,"Monitor uncertainty; relocalize when valid; measure drift against ground truth."],
+["N5","Navigation","Incorrect ENU conversion","Axis, units, datum or sign mismatch","Systematic geographic location error",9,4,8,"Unit tests with surveyed coordinates and independent conversion reference."],
+["N6","Navigation","Discontinuous mode recovery","GNSS reacquisition accepted without consistency check","Position jump; unstable navigation",10,4,6,"Gate reacquisition; blend consistent estimates; test transitions."],
+["N7","Navigation","Sensor fusion mismatch","Timestamp skew or extrinsic calibration error","Biased pose and depth estimates",9,5,7,"Synchronize clocks; calibrate camera/IMU; inject time offsets."],
+["D1","Detection","Survivor missed","Occlusion, altitude, poor lighting or model domain shift","Rescue opportunity missed",10,7,8,"Measure recall by condition; repeat scan; flag low confidence for review."],
+["D2","Detection","False survivor alert","Debris or objects resemble people","Resources diverted from genuine survivors",7,6,5,"Validate precision; human review and multi-frame confirmation."],
+["D3","Detection","Wrong victim geolocation","Depth error or camera-to-world projection error","Rescuers sent to incorrect location",10,6,7,"Calibrate projection; report uncertainty; test surveyed targets."],
+["D4","Detection","Duplicate victim record","Tracking ID resets or overlapping flight paths","Inflated survivor count",6,6,5,"Spatial-temporal deduplication; test repeated passes."],
+["C1","Communication","Telemetry / alert loss","Obstruction, interference or link outage","Rescue team receives no alert",10,6,6,"Acknowledgements, buffered retransmission and link-loss tests."],
+["C2","Communication","Delayed alert","Bandwidth saturation or retransmission backlog","Time-critical information arrives late",9,6,6,"Prioritize alert metadata; measure end-to-end p95 latency."],
+["C3","Communication","Server overload","Concurrent streams exceed processing capacity","Detection and mapping backlog",8,6,5,"Load test; bounded queues; adaptive offloading and backpressure."],
+["C4","Application","Stale or mismatched app data","Clock mismatch, cache or message ordering error","Incorrect operational picture",9,4,7,"Timestamp and version records; show stale-data warnings."],
+["C5","Application","Unauthorized command","Weak authentication or replay protection","Unsafe or unintended drone action",10,3,8,"Authenticate commands; replay protection; verify authorization."],
+["H1","Aircraft","Power depletion","Endurance estimate ignores payload or wind","Forced landing; incomplete search",10,5,5,"Reserve policy; battery health monitoring; loaded endurance trials."],
+["H2","Aircraft","Propulsion failure","Motor, ESC or mechanical fault","Loss of control or aircraft crash",10,4,7,"Preflight inspection; bench tests; safe flight envelope."],
+["H3","Aircraft","Obstacle collision","Depth blind spots, dust or inadequate clearance","Aircraft damage; injury risk",10,6,6,"Validate obstacle sensing; conservative speed and clearance limits."],
+["H4","Aircraft","Unsafe payload release","Incorrect coordinates or unverified drop zone","Injury or lost supplies",10,4,7,"Require authorized release and verified clear zone; inert payload trials."],
+["H5","Aircraft","Compute or sensor shutdown","Thermal overload, brownout or connector fault","Loss of perception or autonomy",10,5,6,"Thermal and power stress tests; watchdog and safe fallback."]
+].map(r=>({id:r[0],sys:r[1],mode:r[2],cause:r[3],eff:r[4],S:r[5],O:r[6],D:r[7],ctl:r[8],rpn:r[5]*r[6]*r[7]}));
+const band=r=>r>=300?"hi":r>=150?"md":"lo";
+const col=b=>`var(--${b})`;
+const by=Object.fromEntries(F.map(f=>[f.id,f]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const total=F.reduce((a,f)=>a+f.rpn,0);
+const sorted=[...F].sort((a,b)=>b.rpn-a.rpn||a.id.localeCompare(b.id));
+const chip=id=>{const f=by[id];return `<button class="chip" data-id="${id}" style="background:${col(band(f.rpn))}" title="${esc(f.mode)} · RPN ${f.rpn}">${id}</button>`};
+const detail=f=>`<b>${f.id} · ${esc(f.mode)}</b> — RPN ${f.rpn} (S${f.S} × O${f.O} × D${f.D})<br><span class="mute">Cause:</span> ${esc(f.cause)}. <span class="mute">Effect:</span> ${esc(f.eff)}.<br><span class="mute">Control:</span> ${esc(f.ctl)}`;
+
+/* KPIs */
+const nHi=F.filter(f=>f.rpn>=300).length,nS10=F.filter(f=>f.S===10).length;
+let c=0,half=0;for(const f of sorted){c+=f.rpn;half++;if(c>=total/2)break}
+document.getElementById("kpis").innerHTML=[["",F.length,"failure modes"],["h",nHi,"high-risk modes (RPN ≥ 300)"],["h",nS10,"modes at severity 10"],["",sorted[0].rpn,`top RPN (${sorted[0].id}, ${sorted[0].mode.toLowerCase()})`]].map(k=>`<div class="kpi ${k[0]}"><b>${k[1]}</b><span>${esc(k[2])}</span></div>`).join("");
+document.querySelector("#pareto h2").textContent=`${half} modes make up half of all risk`;
+document.querySelector("#matrix h2").textContent=`${nS10} of ${F.length} modes are severity 10`;
+
+/* Pareto */
+const s=document.getElementById("par");
+const draw=()=>{const W=s.clientWidth,H=s.clientHeight,sm=W<520,m={l:sm?30:40,r:sm?30:40,t:14,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,n=sorted.length,bw=iw/n,max=600;
+let g="",cum=0,pts=[];
+for(const v of [0,200,400,600]){const y=m.t+ih-v/max*ih;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="var(--rule)"/><text x="${m.l-6}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--mute)">${v}</text>`}
+for(const p of [50,80,100]){const y=m.t+ih-p/100*ih;g+=`<text x="${W-m.r+6}" y="${y+4}" font-size="11" fill="var(--mute)">${p}%</text>`}
+const y80=m.t+ih-.8*ih;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y80}" y2="${y80}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+sorted.forEach((f,i)=>{const h=f.rpn/max*ih,x=m.l+i*bw;cum+=f.rpn;pts.push([x+bw/2,m.t+ih-cum/total*ih]);
+g+=`<rect data-id="${f.id}" x="${x+bw*.12}" y="${m.t+ih-h}" width="${bw*.76}" height="${h}" fill="${col(band(f.rpn))}" style="cursor:pointer"><title>${esc(f.id+" "+f.mode)}: RPN ${f.rpn}</title></rect>`;
+g+=`<text x="${x+bw/2}" y="${H-m.b+14}" text-anchor="middle" font-size="${sm?9:11}" font-weight="600" fill="var(--ink)">${f.id}</text>`;
+if(!sm&&i<3)g+=`<text x="${x+bw/2}" y="${m.t+ih-h-4}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">${f.rpn}</text>`});
+g+=`<polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.4" fill="var(--ink)"/>`).join("");
+g+=`<text x="${m.l}" y="${H-4}" font-size="11" fill="var(--mute)">RPN</text><text x="${W-m.r}" y="${H-4}" text-anchor="end" font-size="11" fill="var(--mute)">cumulative share</text>`;
+s.innerHTML=g};
+const ro=new ResizeObserver(draw);ro.observe(s);
+s.addEventListener("click",e=>{const id=e.target.dataset?.id;if(id)document.getElementById("tipP").innerHTML=detail(by[id])});
+
+/* Matrix */
+const mx=document.getElementById("mx");let h="";
+for(let o=7;o>=3;o--){h+=`<div class="ax">${o}</div>`;for(let sv=6;sv<=10;sv++){const ids=F.filter(f=>f.S===sv&&f.O===o);const heat=sv*o>=60?"var(--hiF)":sv*o>=40?"var(--mdF)":"var(--loF)";
+h+=`<div class="cell" style="background:${heat}">${ids.map(f=>`<button class="chip" data-id="${f.id}" style="background:${col(band(f.rpn))}" title="${esc(f.mode)}">${f.id}<sub style="font-weight:400;opacity:.85"> ${f.D}</sub></button>`).join("")}</div>`}}
+h+=`<div></div>`+[6,7,8,9,10].map(v=>`<div class="ax">${v}</div>`).join("");
+mx.innerHTML=`<div class="ax" style="grid-column:1/-1;justify-content:flex-start">↑ Occurrence</div>`+h;
+mx.addEventListener("click",e=>{const id=e.target.closest(".chip")?.dataset.id;if(id)document.getElementById("tipM").innerHTML=detail(by[id])});
+
+/* Chains */
+const C=[["Degraded GNSS + inadequate integrity gating","Invalid anchor or delayed mode switch","Incorrect position / unsafe navigation",["N1","N2","N6"]],
+["Low visual texture + sensor bias","VIO loss or drift","Incorrect survivor coordinates / interrupted search",["N3","N4","N7","D3"]],
+["Occlusion + model domain shift","Missed survivor","Delayed or absent rescue alert",["D1","D2"]],
+["Link obstruction + queue congestion","Lost or delayed alert","Rescue coordination failure",["C1","C2","C3"]]];
+document.getElementById("ch").innerHTML=C.map(k=>`<div class="chain"><div class="node c"><small>Initiating cause</small>${esc(k[0])}</div><div class="arr">→</div><div class="node f"><small>Local failure</small>${esc(k[1])}</div><div class="arr">→</div><div class="node e"><small>Mission consequence</small>${esc(k[2])}</div><div class="ids">${k[3].map(chip).join("")}<span class="mute" style="width:100%">Σ RPN ${k[3].reduce((a,i)=>a+by[i].rpn,0)}</span></div></div>`).join("");
+document.getElementById("ch").addEventListener("click",e=>{const id=e.target.closest(".chip")?.dataset.id;if(id)focusRow(id)});
+
+/* Subsystems */
+const SYS=["Navigation","Detection","Communication","Application","Aircraft"];
+const st=SYS.map(n=>{const fs=F.filter(f=>f.sys===n);return{n,fs,t:fs.reduce((a,f)=>a+f.rpn,0)}}).sort((a,b)=>b.t-a.t);
+const smax=st[0].t;
+document.getElementById("sys").innerHTML=st.map(x=>{const parts=["hi","md","lo"].map(b=>[b,x.fs.filter(f=>band(f.rpn)===b).reduce((a,f)=>a+f.rpn,0)]);
+return `<div class="srow"><span>${x.n} <span class="mute">· ${x.fs.length}</span></span><div class="bar" style="width:${x.t/smax*100}%">${parts.filter(p=>p[1]).map(p=>`<span style="width:${p[1]/x.t*100}%;background:${col(p[0])}" title="${p[0]}: ${p[1]}"></span>`).join("")}</div><b>${x.t}</b></div>`}).join("");
+
+/* Table */
+let fSys="All",fBand="All",q="",sk="rpn",sd=-1,selId=null;
+const flt=document.getElementById("flt");
+flt.innerHTML=["All",...SYS].map(v=>`<button class="fb" data-s="${v}" aria-pressed="${v==="All"}">${v}</button>`).join("")+
+[["All","Any band"],["hi","High"],["md","Medium"],["lo","Low"]].map(v=>`<button class="fb" data-b="${v[0]}" aria-pressed="${v[0]==="All"}">${v[1]}</button>`).join("")+`<input type="search" id="q" placeholder="Search causes, effects, controls" aria-label="Search">`;
+flt.addEventListener("click",e=>{const b=e.target.closest(".fb");if(!b)return;
+if(b.dataset.s){fSys=b.dataset.s;flt.querySelectorAll("[data-s]").forEach(x=>x.setAttribute("aria-pressed",x===b))}
+if(b.dataset.b){fBand=b.dataset.b;flt.querySelectorAll("[data-b]").forEach(x=>x.setAttribute("aria-pressed",x===b))}render()});
+document.getElementById("q").addEventListener("input",e=>{q=e.target.value.toLowerCase();render()});
+document.querySelector("#tb thead").addEventListener("click",e=>{const k=e.target.dataset.k;if(!k)return;sd=k===sk?-sd:(["S","O","D","rpn"].includes(k)?-1:1);sk=k;render()});
+function render(){const rows=F.filter(f=>(fSys==="All"||f.sys===fSys)&&(fBand==="All"||band(f.rpn)===fBand)&&(!q||Object.values(f).join(" ").toLowerCase().includes(q)))
+.sort((a,b)=>(a[sk]>b[sk]?1:a[sk]<b[sk]?-1:0)*sd);
+document.querySelector("#tb tbody").innerHTML=rows.map(f=>`<tr id="r-${f.id}" class="${f.id===selId?"sel":""}"><td><b>${f.id}</b></td><td>${esc(f.mode)}</td><td>${esc(f.cause)}</td><td>${esc(f.eff)}</td><td class="n ${f.S===10?"s10":""}">${f.S}</td><td class="n">${f.O}</td><td class="n">${f.D}</td><td class="n"><span class="rp" style="background:${col(band(f.rpn))}">${f.rpn}</span></td><td>${esc(f.ctl)}</td></tr>`).join("")||`<tr><td colspan="9" class="mute">No failure modes match.</td></tr>`;
+document.getElementById("cnt").textContent=`${rows.length} of ${F.length} shown · total RPN shown ${rows.reduce((a,f)=>a+f.rpn,0)} of ${total}`}
+function focusRow(id){fSys="All";fBand="All";q="";document.getElementById("q").value="";flt.querySelectorAll(".fb").forEach(x=>x.setAttribute("aria-pressed",x.dataset.s==="All"||x.dataset.b==="All"));selId=id;render();document.getElementById("r-"+id)?.scrollIntoView({block:"center"})}
+render();
+
+/* Plan */
+const P=[["P0","Navigation","GNSS degradation, anchor validation, VIO loss and reacquisition; controlled fault injection.","Switch time, anchor error, drift and recovery discontinuity; thresholds to be approved.",["N1","N2","N3","N4","N5","N6","N7"]],
+["P0","Perception","Surveyed targets across altitude, lighting and occlusion; repeat passes.","Recall, precision, geolocation error and duplicate rate; thresholds to be approved.",["D1","D2","D3","D4"]],
+["P0","Flight safety","Loaded endurance, obstacle sensing, link-loss response and inert payload trials.","Safe abort behaviour, battery reserve and clearance; approved test envelope.",["H1","H2","H3","H4","H5"]],
+["P1","Communications and server","Inject loss, bandwidth constraints and concurrent streams.","Delivery ratio, p95 alert latency, queue depth and recovery time; targets to be approved.",["C1","C2","C3"]],
+["P1","Application and security","Stale records, message ordering, replay and unauthorized command tests.","Correct timestamps, stale warnings, rejection of unauthorized commands.",["C4","C5"]]];
+document.getElementById("pl").innerHTML=P.map(p=>`<div class="pc"><span class="pr" style="background:${p[0]==="P0"?"var(--hi)":"var(--md)"}">${p[0]}</span><h3>${esc(p[1])}</h3><p><span class="mute">Verify:</span> ${esc(p[2])}</p><p><span class="mute">Evidence:</span> ${esc(p[3])}</p><div class="ids">${p[4].map(chip).join("")}</div></div>`).join("");
+document.getElementById("pl").addEventListener("click",e=>{const id=e.target.closest(".chip")?.dataset.id;if(id)focusRow(id)});
+}
+</script>
+</body>
+</html>
